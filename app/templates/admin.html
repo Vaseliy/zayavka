@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Заявки — Админка</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 32px auto; padding: 0 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; font-size: 14px; }
+    th { background: #f4f4f4; }
+    select { padding: 4px; }
+    .new { color: #b25b00; }
+    .done { color: #0a7a2f; }
+    .rejected { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Заявки</h1>
+  <p><a href="/">← на форму</a> · вы вошли как {{ user.username }} · <a href="/auth/logout">выйти</a></p>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Имя</th><th>Телефон</th><th>Услуга</th><th>Дата</th><th>Статус</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for l in leads %}
+      <tr>
+        <td>{{ l.id }}</td>
+        <td>{{ l.name }}</td>
+        <td>{{ l.phone }}</td>
+        <td>{{ l.service }}</td>
+        <td>{{ l.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>
+          <form method="post" action="/admin/{{ l.id }}/status" style="margin:0">
+            <select name="status" onchange="this.form.submit()" class="{{ l.status }}">
+              <option value="new" {% if l.status == "new" %}selected{% endif %}>new</option>
+              <option value="in_progress" {% if l.status == "in_progress" %}selected{% endif %}>in_progress</option>
+              <option value="done" {% if l.status == "done" %}selected{% endif %}>done</option>
+              <option value="rejected" {% if l.status == "rejected" %}selected{% endif %}>rejected</option>
+            </select>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Пока заявок нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

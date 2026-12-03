@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход — Админка</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 360px; margin: 64px auto; padding: 0 16px; }
+    label { display: block; margin: 14px 0 4px; font-size: 14px; }
+    input, button { width: 100%; padding: 10px; box-sizing: border-box; font-size: 15px; }
+    button { margin-top: 20px; cursor: pointer; }
+    .err { margin-top: 12px; color: #b00020; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Вход в админку</h1>
+  <form method="post" action="/auth/login">
+    <label>Логин</label>
+    <input name="username" required autofocus>
+    <label>Пароль</label>
+    <input name="password" type="password" required>
+    <button type="submit">Войти</button>
+  </form>
+  <div id="err" class="err"></div>
+  <script>
+    if (new URLSearchParams(location.search).get("error")) {
+      document.getElementById("err").textContent = "Неверный логин или пароль";
+    }
+  </script>
+</body>
+</html>
