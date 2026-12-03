@@ -20,9 +20,9 @@ class LeadCreate(BaseModel):
     def validate_name(cls, v: str) -> str:
         v = v.strip()
         if not re.fullmatch(r"[A-Za-zА-Яа-яЁё\s\-]+", v):
-            raise ValueError("Имя может содержать только буквы, пробелы и дефисы")
+            raise ValueError("только буквы, пробелы и дефисы")
         if len(v) < 2:
-            raise ValueError("Имя слишком короткое")
+            raise ValueError("слишком короткое имя")
         return v
 
     @field_validator("region")
@@ -30,7 +30,7 @@ class LeadCreate(BaseModel):
     def validate_region(cls, v: str) -> str:
         v = v.strip().upper()
         if v not in phonenumbers.SUPPORTED_REGIONS:
-            raise ValueError("Неизвестный код страны")
+            raise ValueError("неизвестный код страны")
         return v
 
     @field_validator("phone")
@@ -46,10 +46,14 @@ class LeadCreate(BaseModel):
         try:
             parsed = phonenumbers.parse(v, region)
         except NumberParseException:
-            raise ValueError("Некорректный номер для выбранной страны") from None
+            raise ValueError("некорректный номер для выбранной страны") from None
 
         if not phonenumbers.is_valid_number(parsed):
-            raise ValueError("Номер не существует или неверного формата")
+            raise ValueError("номер не существует или неверного формата")
+
+        actual_region = phonenumbers.region_code_for_number(parsed)
+        if actual_region != region:
+            raise ValueError(f"номер не принадлежит выбранной стране ({region})")
 
         return phonenumbers.format_number(
             parsed, phonenumbers.PhoneNumberFormat.INTERNATIONAL
@@ -64,14 +68,14 @@ class LeadCreate(BaseModel):
         if not v:
             return None
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
-            raise ValueError("Некорректный email")
+            raise ValueError("некорректный email")
         return v
 
     def model_post_init(self, __context) -> None:
         if self.contact_type == "phone" and not self.phone:
-            raise ValueError("Укажите телефон или выберите email")
+            raise ValueError("укажите телефон или выберите email")
         if self.contact_type == "email" and not self.email:
-            raise ValueError("Укажите email или выберите телефон")
+            raise ValueError("укажите email или выберите телефон")
 
 
 class LeadOut(BaseModel):

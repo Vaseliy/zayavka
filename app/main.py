@@ -2,7 +2,8 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -41,13 +42,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Zayavka Demo", lifespan=lifespan)
-
-# Rate limiting
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 templates = Jinja2Templates(directory="app/templates")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    messages = []
+    for err in exc.errors():
+        field = ".".join(str(p) for p in err["loc"] if p != "body")
+        msg = err["msg"].replace("Value error, ", "")
+        messages.append(f"{field}: {msg}")
+    return JSONResponse(status_code=422, content={"ok": False, "errors": messages})
 
 
 @app.middleware("http")
@@ -58,9 +67,9 @@ async def security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data:; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "img-src 'self' data: https://flagcdn.com https://cdn.jsdelivr.net; "
         "frame-ancestors 'none'"
     )
     if request.url.scheme == "https":
@@ -78,7 +87,7 @@ def index(request: Request):
 def create_lead(request: Request, payload: LeadCreate, db: Session = Depends(get_db)):
     lead = Lead(
         name=payload.name,
-	region=payload.region,
+        region=payload.region,
         contact_type=payload.contact_type,
         phone=payload.phone,
         email=payload.email,

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Запись — Демо</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@24.6.0/build/css/intlTelInput.css">
   <style>
     body { font-family: system-ui, sans-serif; max-width: 420px; margin: 48px auto; padding: 0 16px; }
     h1 { font-size: 22px; }
@@ -16,14 +17,14 @@
     .ok { color: #0a7a2f; }
     .err { color: #b00020; }
     .hidden { display: none; }
+    .iti { width: 100%; }
   </style>
 </head>
 <body>
   <h1>Запись на услугу</h1>
   <form id="form" novalidate>
     <label>Имя</label>
-    <input name="name" required minlength="2" pattern="[A-Za-zА-Яа-яЁё\s\-]+"
-           title="Только буквы, пробелы и дефисы">
+    <input name="name" required minlength="2">
 
     <label>Как с вами связаться?</label>
     <div class="row">
@@ -32,22 +33,9 @@
     </div>
 
     <div id="phone-block">
-      <label>Страна</label>
-      <select id="region" name="region">
-        <option value="RU" data-placeholder="+7 999 123-45-67" selected>Россия (+7)</option>
-        <option value="KZ" data-placeholder="+7 700 123-45-67">Казахстан (+7)</option>
-        <option value="BY" data-placeholder="+375 29 123-45-67">Беларусь (+375)</option>
-        <option value="UA" data-placeholder="+380 44 123-45-67">Украина (+380)</option>
-        <option value="AM" data-placeholder="+374 10 123-45-67">Армения (+374)</option>
-        <option value="GE" data-placeholder="+995 555 123-45-67">Грузия (+995)</option>
-        <option value="DE" data-placeholder="+49 30 12345678">Германия (+49)</option>
-        <option value="US" data-placeholder="+1 202 555 0123">США (+1)</option>
-        <option value="GB" data-placeholder="+44 20 1234 5678">Великобритания (+44)</option>
-        <option value="TR" data-placeholder="+90 212 123 45 67">Турция (+90)</option>
-      </select>
-
       <label>Телефон</label>
-      <input id="phone" name="phone" type="tel" placeholder="+7 999 123-45-67">
+      <input id="phone" name="phone" type="tel">
+      <input type="hidden" id="region" name="region" value="RU">
     </div>
 
     <div id="email-block" class="hidden">
@@ -66,43 +54,64 @@
   </form>
   <div id="msg" class="msg"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24.6.0/build/js/intlTelInput.min.js"></script>
   <script>
     const form = document.getElementById("form");
     const msg = document.getElementById("msg");
     const phoneBlock = document.getElementById("phone-block");
     const emailBlock = document.getElementById("email-block");
-    const phoneInput = document.getElementById("phone");
     const emailInput = document.getElementById("email");
-    const regionSelect = document.getElementById("region");
+    const phoneInputEl = document.querySelector("#phone");
+    const regionInput = document.getElementById("region");
 
-    function updatePlaceholder() {
-      const opt = regionSelect.options[regionSelect.selectedIndex];
-      phoneInput.placeholder = opt.dataset.placeholder || "+7 999 123-45-67";
-      phoneInput.value = ""; // сбрасываем, чтобы не тащить чужой формат
+    const iti = window.intlTelInput(phoneInputEl, {
+      initialCountry: "ru",
+      separateDialCode: true,
+      preferredCountries: ["ru", "kz", "by", "ua", "am", "ge", "de", "us", "gb", "tr"],
+      utilsScript: "https://cdn.jsdelivr.net/npm/intl-tel-input@24.6.0/build/js/utils.js",
+    });
+
+    function syncRegion() {
+      regionInput.value = iti.getSelectedCountryData().iso2.toUpperCase();
     }
-
-    regionSelect.addEventListener("change", updatePlaceholder);
-    updatePlaceholder();
+    syncRegion();
+    phoneInputEl.addEventListener("countrychange", syncRegion);
 
     form.querySelectorAll('input[name="contact_type"]').forEach((r) => {
       r.addEventListener("change", () => {
         const isPhone = form.contact_type.value === "phone";
         phoneBlock.classList.toggle("hidden", !isPhone);
         emailBlock.classList.toggle("hidden", isPhone);
-        phoneInput.required = isPhone;
         emailInput.required = !isPhone;
       });
     });
-    phoneInput.required = true;
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      msg.textContent = "";
+      msg.innerHTML = "";
       msg.className = "msg";
 
+      if (form.contact_type.value === "phone") {
+        if (!phoneInputEl.value.trim()) {
+          msg.textContent = "• phone: укажите номер телефона";
+          msg.classList.add("err");
+          return;
+        }
+        if (!iti.isValidNumber()) {
+          msg.textContent = "• phone: некорректный номер для выбранной страны";
+          msg.classList.add("err");
+          return;
+        }
+      }
+
       const data = Object.fromEntries(new FormData(form));
-      if (data.contact_type === "phone") delete data.email;
-      else delete data.phone;
+      if (data.contact_type === "phone") {
+        data.phone = iti.getNumber();
+        data.region = iti.getSelectedCountryData().iso2.toUpperCase();
+        delete data.email;
+      } else {
+        delete data.phone;
+      }
 
       try {
         const r = await fetch("/api/leads", {
@@ -112,19 +121,24 @@
         });
         const body = await r.json().catch(() => ({}));
         if (!r.ok) {
-          const detail = body.detail ? JSON.stringify(body.detail) : "HTTP " + r.status;
-          throw new Error(detail);
+          const errors = body.errors || (body.detail ? [JSON.stringify(body.detail)] : ["HTTP " + r.status]);
+          throw new Error(errors.join("\n"));
         }
         msg.textContent = "Заявка принята. Загляните в Telegram и в /admin.";
         msg.classList.add("ok");
         form.reset();
+        iti.setCountry("ru");
+        syncRegion();
         phoneBlock.classList.remove("hidden");
         emailBlock.classList.add("hidden");
-        phoneInput.required = true;
         emailInput.required = false;
-        updatePlaceholder();
       } catch (err) {
-        msg.textContent = "Ошибка: " + err.message;
+        msg.innerHTML = "";
+        err.message.split("\n").forEach((line) => {
+          const div = document.createElement("div");
+          div.textContent = "• " + line;
+          msg.appendChild(div);
+        });
         msg.classList.add("err");
       }
     });
