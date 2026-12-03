@@ -10,24 +10,58 @@
     label { display: block; margin: 14px 0 4px; font-size: 14px; }
     input, select, button { width: 100%; padding: 10px; box-sizing: border-box; font-size: 15px; }
     button { margin-top: 20px; cursor: pointer; }
+    .row { display: flex; gap: 8px; }
+    .row label { flex: 1; display: flex; align-items: center; gap: 4px; margin: 0; font-size: 14px; }
     .msg { margin-top: 14px; font-size: 14px; }
     .ok { color: #0a7a2f; }
     .err { color: #b00020; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
   <h1>Запись на услугу</h1>
-  <form id="form">
+  <form id="form" novalidate>
     <label>Имя</label>
-    <input name="name" required>
-    <label>Телефон</label>
-    <input name="phone" required>
+    <input name="name" required minlength="2" pattern="[A-Za-zА-Яа-яЁё\s\-]+"
+           title="Только буквы, пробелы и дефисы">
+
+    <label>Как с вами связаться?</label>
+    <div class="row">
+      <label><input type="radio" name="contact_type" value="phone" checked> Телефон</label>
+      <label><input type="radio" name="contact_type" value="email"> Email</label>
+    </div>
+
+    <div id="phone-block">
+      <label>Страна</label>
+      <select id="region" name="region">
+        <option value="RU" data-placeholder="+7 999 123-45-67" selected>Россия (+7)</option>
+        <option value="KZ" data-placeholder="+7 700 123-45-67">Казахстан (+7)</option>
+        <option value="BY" data-placeholder="+375 29 123-45-67">Беларусь (+375)</option>
+        <option value="UA" data-placeholder="+380 44 123-45-67">Украина (+380)</option>
+        <option value="AM" data-placeholder="+374 10 123-45-67">Армения (+374)</option>
+        <option value="GE" data-placeholder="+995 555 123-45-67">Грузия (+995)</option>
+        <option value="DE" data-placeholder="+49 30 12345678">Германия (+49)</option>
+        <option value="US" data-placeholder="+1 202 555 0123">США (+1)</option>
+        <option value="GB" data-placeholder="+44 20 1234 5678">Великобритания (+44)</option>
+        <option value="TR" data-placeholder="+90 212 123 45 67">Турция (+90)</option>
+      </select>
+
+      <label>Телефон</label>
+      <input id="phone" name="phone" type="tel" placeholder="+7 999 123-45-67">
+    </div>
+
+    <div id="email-block" class="hidden">
+      <label>Email</label>
+      <input id="email" name="email" type="email" placeholder="you@example.com">
+    </div>
+
     <label>Услуга</label>
     <select name="service" required>
       <option value="Стрижка">Стрижка</option>
       <option value="Маникюр">Маникюр</option>
       <option value="Консультация">Консультация</option>
     </select>
+
     <button type="submit">Записаться</button>
   </form>
   <div id="msg" class="msg"></div>
@@ -35,23 +69,62 @@
   <script>
     const form = document.getElementById("form");
     const msg = document.getElementById("msg");
+    const phoneBlock = document.getElementById("phone-block");
+    const emailBlock = document.getElementById("email-block");
+    const phoneInput = document.getElementById("phone");
+    const emailInput = document.getElementById("email");
+    const regionSelect = document.getElementById("region");
+
+    function updatePlaceholder() {
+      const opt = regionSelect.options[regionSelect.selectedIndex];
+      phoneInput.placeholder = opt.dataset.placeholder || "+7 999 123-45-67";
+      phoneInput.value = ""; // сбрасываем, чтобы не тащить чужой формат
+    }
+
+    regionSelect.addEventListener("change", updatePlaceholder);
+    updatePlaceholder();
+
+    form.querySelectorAll('input[name="contact_type"]').forEach((r) => {
+      r.addEventListener("change", () => {
+        const isPhone = form.contact_type.value === "phone";
+        phoneBlock.classList.toggle("hidden", !isPhone);
+        emailBlock.classList.toggle("hidden", isPhone);
+        phoneInput.required = isPhone;
+        emailInput.required = !isPhone;
+      });
+    });
+    phoneInput.required = true;
+
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       msg.textContent = "";
       msg.className = "msg";
+
       const data = Object.fromEntries(new FormData(form));
+      if (data.contact_type === "phone") delete data.email;
+      else delete data.phone;
+
       try {
         const r = await fetch("/api/leads", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         });
-        if (!r.ok) throw new Error("HTTP " + r.status);
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const detail = body.detail ? JSON.stringify(body.detail) : "HTTP " + r.status;
+          throw new Error(detail);
+        }
         msg.textContent = "Заявка принята. Загляните в Telegram и в /admin.";
         msg.classList.add("ok");
         form.reset();
+        phoneBlock.classList.remove("hidden");
+        emailBlock.classList.add("hidden");
+        phoneInput.required = true;
+        emailInput.required = false;
+        updatePlaceholder();
       } catch (err) {
-        msg.textContent = "Ошибка отправки: " + err.message;
+        msg.textContent = "Ошибка: " + err.message;
         msg.classList.add("err");
       }
     });

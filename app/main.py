@@ -76,11 +76,18 @@ def index(request: Request):
 @app.post("/api/leads")
 @limiter.limit("10/minute")
 def create_lead(request: Request, payload: LeadCreate, db: Session = Depends(get_db)):
-    lead = Lead(name=payload.name, phone=payload.phone, service=payload.service)
+    lead = Lead(
+        name=payload.name,
+	region=payload.region,
+        contact_type=payload.contact_type,
+        phone=payload.phone,
+        email=payload.email,
+        service=payload.service,
+    )
     db.add(lead)
     db.commit()
     db.refresh(lead)
-    notify_telegram(lead.name, lead.phone, lead.service)
+    notify_telegram(lead.name, lead.phone, lead.email, lead.service)
     return {"ok": True, "id": lead.id}
 
 

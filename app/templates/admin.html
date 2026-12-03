@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Заявки — Админка</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 32px auto; padding: 0 16px; }
+    body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 32px auto; padding: 0 16px; }
     table { width: 100%; border-collapse: collapse; margin-top: 16px; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; font-size: 14px; }
     th { background: #f4f4f4; }
@@ -21,7 +21,7 @@
   <table>
     <thead>
       <tr>
-        <th>#</th><th>Имя</th><th>Телефон</th><th>Услуга</th><th>Дата</th><th>Статус</th>
+        <th>#</th><th>Имя</th><th>Контакт</th><th>Услуга</th><th>Дата</th><th>Статус</th>
       </tr>
     </thead>
     <tbody>
@@ -29,7 +29,7 @@
       <tr>
         <td>{{ l.id }}</td>
         <td>{{ l.name }}</td>
-        <td>{{ l.phone }}</td>
+        <td>{% if l.phone %}{{ l.phone }}{% else %}{{ l.email }}{% endif %}</td>
         <td>{{ l.service }}</td>
         <td>{{ l.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td>

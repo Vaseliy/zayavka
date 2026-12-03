@@ -14,7 +14,10 @@ class Lead(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(120), nullable=False)
-    phone = Column(String(40), nullable=False)
+    region = Column(String(2), nullable=False, default="RU")
+    contact_type = Column(String(20), nullable=False, default="phone")
+    phone = Column(String(40), nullable=True)
+    email = Column(String(120), nullable=True)
     service = Column(String(120), nullable=False)
     status = Column(String(40), default="new", nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
