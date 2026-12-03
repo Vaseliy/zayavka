@@ -4,11 +4,15 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal, get_db
 from app.deps import get_current_user_optional
+from app.limiter import limiter
 from app.models import Lead, User
 from app.schemas import LeadCreate
 from app.security import create_access_token, hash_password, verify_password
@@ -37,7 +41,31 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Zayavka Demo", lifespan=lifespan)
+
+# Rate limiting
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+
 templates = Jinja2Templates(directory="app/templates")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "frame-ancestors 'none'"
+    )
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -46,7 +74,8 @@ def index(request: Request):
 
 
 @app.post("/api/leads")
-def create_lead(payload: LeadCreate, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def create_lead(request: Request, payload: LeadCreate, db: Session = Depends(get_db)):
     lead = Lead(name=payload.name, phone=payload.phone, service=payload.service)
     db.add(lead)
     db.commit()
@@ -61,13 +90,16 @@ def login_page(request: Request):
 
 
 @app.post("/auth/login")
+@limiter.limit("5/minute")
 def login(
+    request: Request,
     username: str = Form(...),
     password: str = Form(...),
     db: Session = Depends(get_db),
 ):
     user = db.query(User).filter(User.username == username).first()
     if not user or not verify_password(password, user.password_hash):
+        log.warning("Failed login attempt for username=%r from %s", username, request.client.host)
         return RedirectResponse(url="/login?error=1", status_code=303)
     token = create_access_token(user.username)
     resp = RedirectResponse(url="/admin", status_code=303)
